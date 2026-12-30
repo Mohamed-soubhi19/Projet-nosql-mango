@@ -1,0 +1,51 @@
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: bigdata-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  mongo-express:
+    image: mongo-express:1.0.2-20-alpine3.19
+    container_name: bigdata-mongo-express
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongodb:27017/
+      ME_CONFIG_BASICAUTH: "false"
+
+  pipeline-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bigdata-pipeline-runner
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/
+      MONGO_DB: ${MONGO_DB:-ecommerce_bigdata}
+      NUM_CUSTOMERS: ${NUM_CUSTOMERS:-500}
+      NUM_PRODUCTS: ${NUM_PRODUCTS:-80}
+      NUM_ORDERS: ${NUM_ORDERS:-5000}
+      BATCH_SIZE: ${BATCH_SIZE:-1000}
+      RANDOM_SEED: ${RANDOM_SEED:-42}
+      DATA_RAW_DIR: /app/data/raw
+      DATA_OUTPUT_DIR: /app/data/output
+    volumes:
+      - ./data:/app/data
+
+volumes:
+  mongo_data:
